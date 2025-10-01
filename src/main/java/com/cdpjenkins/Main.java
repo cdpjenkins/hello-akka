@@ -28,10 +28,10 @@ public class Main {
 
             ActorRef<String> loggerActor = context.spawn(
                     Behaviors.receive((ctx, msg) -> {
-                        ctx.getLog().info("LoggerAgent: {}", msg);
+                        ctx.getLog().info("LoggerActor: {}", msg);
                         return Behaviors.same();
                     }),
-                    "logger-agent");
+                    "logger-actor");
 
             loggerActor.tell("Woohoo!");
 
@@ -41,7 +41,7 @@ public class Main {
                         ctx.getLog().info("{} squared is {}", msg, square);
                         return Behaviors.same();
                     }),
-                    "square-agent");
+                    "square-actor");
 
             squareActor.tell(5);
             squareActor.tell(7);
