@@ -1,25 +1,90 @@
 package com.cdpjenkins;
 
+import akka.actor.typed.ActorRef;
 import akka.actor.typed.ActorSystem;
 import akka.actor.typed.Behavior;
+import akka.actor.typed.javadsl.AbstractBehavior;
+import akka.actor.typed.javadsl.ActorContext;
 import akka.actor.typed.javadsl.Behaviors;
+import akka.actor.typed.javadsl.Receive;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class Main {
+
+    private static Logger logger = LoggerFactory.getLogger(Main.class);
 
     private static Behavior<String> greeterBehavior() {
         return Behaviors.receive((context, message) -> {
             context.getLog().info("Received: {}", message);
+            Thread.sleep(500);
+            context.getLog().info("Done processing {}", message);
             return Behaviors.same();
         });
     }
 
-    public static void main(String[] args) throws InterruptedException {
-        ActorSystem<String> system = ActorSystem.create(greeterBehavior(), "simple-greeter");
-        system.tell("Hello from Java!");
-        system.tell("Another message!");
-        system.tell("etc!");
+    private static Behavior<Void> rootBehavior() {
+        return Behaviors.setup(context -> {
+            // Spawn the greeter actor
+            ActorRef<String> greeter = context.spawn(greeterBehavior(), "greeter");
+            greeter.tell("Hello from Java!");
+            greeter.tell("Another message!");
+            greeter.tell("etc!");
 
-        Thread.sleep(1000);
+            // Spawn the HelloWorld actor
+            ActorRef<HelloWorld.Greet> helloWorld = context.spawn(HelloWorld.create(), "hello-world");
+
+            // Create a bot to interact with HelloWorld
+            ActorRef<HelloWorld.Greeted> bot = context.spawn(
+                Behaviors.receive((ctx, msg) -> {
+                    ctx.getLog().info("Greeted by {}!", msg.whom());
+                    return Behaviors.same();
+                }),
+                "greeter-bot"
+            );
+
+            helloWorld.tell(new HelloWorld.Greet("World", bot));
+            helloWorld.tell(new HelloWorld.Greet("Akka", bot));
+
+            logger.info("Done spawning actors");
+            return Behaviors.empty();
+        });
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        logger.info("Starting simple greeter");
+        ActorSystem<Void> system = ActorSystem.create(rootBehavior(), "actor-system");
+
+        Thread.sleep(2000);
+
+        logger.info("Shutting down actor system");
+
         system.terminate();
     }
 }
+
+class HelloWorld extends AbstractBehavior<HelloWorld.Greet> {
+
+    public record Greet(String whom, ActorRef<Greeted> replyTo) {}
+    public record Greeted(String whom, ActorRef<Greet> from) {}
+
+    public static Behavior<Greet> create() {
+        return Behaviors.setup(HelloWorld::new);
+    }
+
+    private HelloWorld(ActorContext<Greet> context) {
+        super(context);
+    }
+
+    @Override
+    public Receive<Greet> createReceive() {
+        return newReceiveBuilder().onMessage(Greet.class, this::onGreet).build();
+    }
+
+    private Behavior<Greet> onGreet(Greet command) {
+        getContext().getLog().info("HelloWorld: Hello {}!", command.whom);
+        command.replyTo.tell(new Greeted(command.whom, getContext().getSelf()));
+        return this;
+    }
+}
+
