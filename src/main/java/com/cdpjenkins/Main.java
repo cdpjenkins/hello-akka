@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
 
 public class Main {
 
-    private static Logger logger = LoggerFactory.getLogger(Main.class);
+    private static final Logger logger = LoggerFactory.getLogger(Main.class);
 
     private static Behavior<String> greeterBehavior() {
         return Behaviors.receive((context, message) -> {
@@ -25,6 +25,28 @@ public class Main {
 
     private static Behavior<Void> rootBehavior() {
         return Behaviors.setup(context -> {
+
+            ActorRef<String> loggerActor = context.spawn(
+                    Behaviors.receive((ctx, msg) -> {
+                        ctx.getLog().info("LoggerAgent: {}", msg);
+                        return Behaviors.same();
+                    }),
+                    "logger-agent");
+
+            loggerActor.tell("Woohoo!");
+
+            ActorRef<Integer> squareActor = context.spawn(
+                    Behaviors.receive((ctx, msg) -> {
+                        int square = msg * msg;
+                        ctx.getLog().info("{} squared is {}", msg, square);
+                        return Behaviors.same();
+                    }),
+                    "square-agent");
+
+            squareActor.tell(5);
+            squareActor.tell(7);
+            squareActor.tell(12);
+
             // Spawn the greeter actor
             ActorRef<String> greeter = context.spawn(greeterBehavior(), "greeter");
             greeter.tell("Hello from Java!");
@@ -42,6 +64,10 @@ public class Main {
                 }),
                 "greeter-bot"
             );
+
+
+
+
 
             helloWorld.tell(new HelloWorld.Greet("World", bot));
             helloWorld.tell(new HelloWorld.Greet("Akka", bot));
